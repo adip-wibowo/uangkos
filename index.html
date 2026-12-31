@@ -1,0 +1,1930 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="description" content="KostFlow - Aplikasi Manajemen Kos-Kosan Offline-First dengan IndexedDB" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>KostFlow — Manajemen Kos-Kosan</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Reset & Smooth Rendering */
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      scroll-behavior: smooth;
+    }
+
+    /* Keyframe Animations (GPU Accelerated) */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translate3d(0, 18px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    @keyframes scaleIn {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes sheetUp {
+      from { transform: translate3d(0, 100%, 0); }
+      to { transform: translate3d(0, 0, 0); }
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.9); opacity: 0.9; }
+      70% { transform: scale(1.45); opacity: 0; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    @keyframes barGrow {
+      from { transform: scaleY(0); }
+      to { transform: scaleY(1); }
+    }
+
+    .animate-page {
+      animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .animate-stagger-1 { animation: fadeSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.04s both; }
+    .animate-stagger-2 { animation: fadeSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both; }
+    .animate-stagger-3 { animation: fadeSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both; }
+    .animate-stagger-4 { animation: fadeSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both; }
+    .animate-card {
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease;
+    }
+    .animate-card:hover {
+      transform: translateY(-3px);
+    }
+    .animate-card:active {
+      transform: scale(0.98);
+    }
+    .animate-btn {
+      transition: transform 0.15s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .animate-btn:active {
+      transform: scale(0.95);
+    }
+    .animate-modal {
+      animation: scaleIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .animate-sheet {
+      animation: sheetUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .animate-float {
+      animation: floatSlow 3.4s ease-in-out infinite;
+    }
+    .animate-bar {
+      transform-origin: bottom;
+      animation: barGrow 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .pulse-dot::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      background-color: #ef4444;
+      animation: pulseRing 1.8s infinite;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
+
+    /* Glass Header */
+    .glass-surface {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    /* Area khusus Print / Save as PDF */
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #print-area, #print-area * {
+        visibility: visible !important;
+      }
+      #print-area {
+        display: block !important;
+        position: fixed !important;
+        left: 0;
+        top: 0;
+        width: 100% !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        padding: 24px !important;
+        box-shadow: none !important;
+        z-index: 99999 !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-80 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- App Shell -->
+  <div class="min-h-screen flex flex-col md:flex-row">
+
+    <!-- Desktop Sidebar -->
+    <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 z-30">
+      <div class="p-6 flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5.5v-6.5h-5V21H4a1 1 0 01-1-1v-9.5z"/></svg>
+        </div>
+        <div>
+          <h1 id="sidebar-brand" class="font-extrabold text-lg tracking-tight leading-none">KostFlow</h1>
+          <span class="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span> Offline Ready
+          </span>
+        </div>
+      </div>
+
+      <nav class="flex-1 px-3 space-y-1.5 overflow-y-auto" id="desktop-nav"></nav>
+
+      <div class="p-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+        <button id="btn-install-sidebar" class="hidden w-full animate-btn py-2.5 px-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-indigo-100 dark:hover:bg-indigo-900/60">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          Install Aplikasi (PWA)
+        </button>
+        <div class="text-[11px] text-slate-400 px-2 flex items-center justify-between">
+          <span>Database: IndexedDB</span>
+          <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="flex-1 md:pl-64 flex flex-col min-h-screen pb-24 md:pb-8">
+
+      <!-- Top Header -->
+      <header class="sticky top-0 z-20 glass-surface bg-white/80 dark:bg-slate-900/80 border-b border-slate-200/70 dark:border-slate-800 px-4 sm:px-6 py-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="md:hidden w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/25">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5.5v-6.5h-5V21H4a1 1 0 01-1-1v-9.5z"/></svg>
+          </div>
+          <div>
+            <h2 id="page-title" class="text-base sm:text-lg font-bold leading-tight">Dashboard</h2>
+            <p id="page-subtitle" class="text-xs text-slate-500 dark:text-slate-400">Ringkasan operasional kos hari ini</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <!-- Notification Bell -->
+          <button onclick="openDueNotificationsModal()" class="relative animate-btn p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700" title="Notifikasi Jatuh Tempo">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+            <span id="notif-badge" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 pulse-dot"></span>
+          </button>
+
+          <!-- Theme Toggle -->
+          <button onclick="toggleTheme()" class="animate-btn p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700" title="Ganti Tema">
+            <svg id="icon-moon" class="w-5 h-5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+            <svg id="icon-sun" class="w-5 h-5 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-9h-1M4.34 12h-1m15.07-6.07l-.71.71M6.34 17.66l-.71.71m12.72 0l-.71-.71M6.34 6.34l-.71-.71M12 7a5 5 0 100 10 5 5 0 000-10z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Content Container -->
+      <main id="app-content" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto"></main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 glass-surface bg-white/90 dark:bg-slate-900/90 border-t border-slate-200/80 dark:border-slate-800 px-2 pb-safe">
+      <div id="mobile-nav" class="grid grid-cols-5 gap-1 py-1.5"></div>
+    </nav>
+  </div>
+
+  <!-- Reusable Modal / Bottom Sheet -->
+  <div id="modal-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onclick="handleOverlayClick(event)">
+    <div id="modal-box" class="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/60 dark:border-slate-800 max-h-[90vh] flex flex-col overflow-hidden animate-sheet sm:animate-modal">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modal-title" class="font-bold text-base">Modal</h3>
+        <button onclick="closeModal()" class="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="modal-body" class="p-5 overflow-y-auto space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Confirmation Dialog Modal -->
+  <div id="confirm-overlay" class="hidden fixed inset-0 z-[60] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-modal text-center">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-3">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+      </div>
+      <h4 id="confirm-title" class="font-bold text-base mb-1">Konfirmasi</h4>
+      <p id="confirm-message" class="text-sm text-slate-500 dark:text-slate-400 mb-5">Apakah Anda yakin?</p>
+      <div class="flex gap-2.5">
+        <button onclick="closeConfirm()" class="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 animate-btn">Batal</button>
+        <button id="confirm-ok-btn" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 shadow-lg shadow-rose-500/25 animate-btn">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden File Input for JSON Restore -->
+  <input type="file" id="restore-file-input" accept="application/json" class="hidden" onchange="handleRestoreFile(event)" />
+
+  <!-- Area Khusus Cetak / Save PDF -->
+  <div id="print-area" class="hidden"></div>
+
+  <!-- Layar Kunci Aktivasi (Muncul otomatis setelah 30 hari trial habis) -->
+  <div id="activation-overlay" class="hidden fixed inset-0 z-[200] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-modal space-y-4 my-auto">
+      <div class="text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-lg shadow-amber-500/30 mb-3">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <h2 class="text-xl font-extrabold">Masa Trial 30 Hari Berakhir</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Terima kasih telah menggunakan KostFlow. Silakan lakukan aktivasi untuk melanjutkan penggunaan tanpa batas.</p>
+      </div>
+
+      <!-- Info Pembayaran -->
+      <div class="p-4 rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Biaya Aktivasi Sekali Bayar</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-extrabold">Rp 49.000</span>
+        </div>
+        <div class="pt-1">
+          <p class="text-xs text-slate-300">Transfer ke Rekening <b class="text-white">BNI</b></p>
+          <p class="font-mono text-xl font-extrabold tracking-wider mt-0.5">0605483220</p>
+          <p class="text-xs text-slate-300">a.n. <b class="text-white">Adip Dwiwibowo</b></p>
+        </div>
+        <button type="button" onclick="copyText('0605483220', 'Nomor Rekening BNI')" class="w-full mt-1 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold animate-btn">Salin No. Rekening BNI</button>
+      </div>
+
+      <!-- ID Perangkat -->
+      <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+        <div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 font-medium">ID Perangkat Anda</p>
+          <p id="lock-device-id" class="font-mono font-extrabold text-sm tracking-wider text-indigo-600 dark:text-indigo-400">-</p>
+        </div>
+        <button type="button" onclick="copyText(state.license.deviceId, 'ID Perangkat')" class="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 text-xs font-semibold animate-btn">Salin ID</button>
+      </div>
+
+      <!-- Konfirmasi WA -->
+      <a id="lock-wa-btn" href="#" target="_blank" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 animate-btn">
+        Konfirmasi Bukti &amp; Kirim ID ke WA
+      </a>
+      <p class="text-[11px] text-center text-slate-400 -mt-2">WA Admin: 082225526881 (sertakan bukti transfer &amp; ID perangkat)</p>
+
+      <!-- Input Token Aktivasi -->
+      <form onsubmit="submitActivationToken(event)" class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+        <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Sudah punya Token Aktivasi?</label>
+        <input id="activation-token-input" name="token" type="text" required placeholder="Masukkan token aktivasi (contoh: KF-XXXX-XXXX)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono uppercase tracking-wider text-center focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button type="submit" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 animate-btn">Aktifkan Aplikasi</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       1. DATABASE ENGINE (IndexedDB — KostFlowDB)
+       ===================================================================== */
+    const DB_NAME = 'KostFlowDB';
+    const DB_VERSION = 1;
+    let db = null;
+
+    const STORES = {
+      rooms: { keyPath: 'id', indexes: [{ name: 'number', keyPath: 'number', options: { unique: true } }, { name: 'status', keyPath: 'status' }, { name: 'floor', keyPath: 'floor' }] },
+      tenants: { keyPath: 'id', indexes: [{ name: 'roomId', keyPath: 'roomId' }, { name: 'name', keyPath: 'name' }, { name: 'isActive', keyPath: 'isActive' }] },
+      payments: { keyPath: 'id', indexes: [{ name: 'tenantId', keyPath: 'tenantId' }, { name: 'roomId', keyPath: 'roomId' }, { name: 'period', keyPath: 'period' }, { name: 'status', keyPath: 'status' }] },
+      expenses: { keyPath: 'id', indexes: [{ name: 'category', keyPath: 'category' }, { name: 'date', keyPath: 'date' }] },
+      settings: { keyPath: 'key', indexes: [] }
+    };
+
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    }
+
+    function initDB() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = (event) => {
+          const database = event.target.result;
+          Object.entries(STORES).forEach(([storeName, cfg]) => {
+            if (!database.objectStoreNames.contains(storeName)) {
+              const store = database.createObjectStore(storeName, { keyPath: cfg.keyPath });
+              cfg.indexes.forEach((idx) => {
+                store.createIndex(idx.name, idx.keyPath, idx.options || { unique: false });
+              });
+            }
+          });
+        };
+        request.onsuccess = (event) => {
+          db = event.target.result;
+          resolve(db);
+        };
+        request.onerror = (event) => {
+          reject(event.target.error || new Error('Gagal membuka IndexedDB'));
+        };
+      });
+    }
+
+    function addData(storeName, data) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        const req = store.add(data);
+        req.onsuccess = () => resolve(data);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function updateData(storeName, data) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        const req = store.put(data);
+        req.onsuccess = () => resolve(data);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function getData(storeName, key) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const store = tx.objectStore(storeName);
+        const req = store.get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function getAllData(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const store = tx.objectStore(storeName);
+        const req = store.getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function deleteData(storeName, key) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const store = tx.objectStore(storeName);
+        const req = store.delete(key);
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function clearStore(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).clear();
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function exportDatabase() {
+      const data = {};
+      for (const storeName of Object.keys(STORES)) {
+        data[storeName] = await getAllData(storeName);
+      }
+      const backup = {
+        app: 'KostFlow',
+        database: DB_NAME,
+        version: DB_VERSION,
+        exportedAt: new Date().toISOString(),
+        data
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kostflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup database berhasil diunduh!', 'success');
+    }
+
+    async function importDatabase(jsonObj) {
+      if (!jsonObj || jsonObj.database !== DB_NAME || !jsonObj.data) {
+        throw new Error('Format file backup tidak valid untuk KostFlow.');
+      }
+      for (const storeName of Object.keys(STORES)) {
+        if (Array.isArray(jsonObj.data[storeName])) {
+          await clearStore(storeName);
+          for (const item of jsonObj.data[storeName]) {
+            await updateData(storeName, item);
+          }
+        }
+      }
+      await loadStateFromDB();
+      renderCurrentPage();
+      showToast('Database berhasil dipulihkan!', 'success');
+    }
+
+    /* =====================================================================
+       2. STATE & DEFAULT DATA
+       ===================================================================== */
+    let state = {
+      page: 'dashboard',
+      rooms: [],
+      tenants: [],
+      payments: [],
+      expenses: [],
+      settings: {
+        kostName: 'Kost Harmoni',
+        kostAddress: 'Jl. Melati No. 12, Makassar',
+        ownerPhone: '6281234567890',
+        // Pengaturan Notifikasi Jatuh Tempo
+        dueNotifEnabled: true,
+        dueDaysBefore: 3,
+        dueBrowserNotif: false,
+        dueMessageTemplate: 'Halo Kak {nama}, pengingat ramah untuk pembayaran sewa Kamar {kamar} periode {periode} sebesar {nominal} (jatuh tempo tgl {tgl}). Transfer dapat dilakukan ke {rekening}. Terima kasih!',
+        // Pengaturan Rekening Pemilik Kos
+        bankName: 'BCA',
+        bankAccountNumber: '7890123456',
+        bankAccountHolder: 'Budi Santoso',
+        ewalletInfo: 'GoPay / DANA / OVO: 0812-3456-7890 (a.n. Budi Santoso)'
+      },
+      license: {
+        deviceId: '',
+        firstUsedAt: null,
+        isActivated: false,
+        activatedAt: null,
+        token: ''
+      },
+      filters: {
+        roomStatus: 'all',
+        roomSearch: '',
+        tenantSearch: '',
+        paymentStatus: 'all',
+        paymentPeriod: new Date().toISOString().slice(0, 7)
+      }
+    };
+
+    async function seedInitialDataIfEmpty() {
+      const existingRooms = await getAllData('rooms');
+      if (existingRooms.length > 0) return;
+
+      const r1 = { id: 'room_101', number: '101', floor: 1, type: 'AC + KM Dalam', price: 1500000, facilities: ['AC', 'WiFi', 'KM Dalam', 'Kasur Queen'], status: 'terisi', updatedAt: new Date().toISOString() };
+      const r2 = { id: 'room_102', number: '102', floor: 1, type: 'AC + KM Dalam', price: 1500000, facilities: ['AC', 'WiFi', 'KM Dalam', 'Lemari'], status: 'terisi', updatedAt: new Date().toISOString() };
+      const r3 = { id: 'room_103', number: '103', floor: 1, type: 'Non-AC', price: 900000, facilities: ['Kipas Angin', 'WiFi', 'KM Luar'], status: 'kosong', updatedAt: new Date().toISOString() };
+      const r4 = { id: 'room_201', number: '201', floor: 2, type: 'VIP Balkon', price: 1850000, facilities: ['AC', 'WiFi', 'KM Dalam', 'Balkon', 'TV'], status: 'booking', updatedAt: new Date().toISOString() };
+      const r5 = { id: 'room_202', number: '202', floor: 2, type: 'AC + KM Dalam', price: 1550000, facilities: ['AC', 'WiFi', 'KM Dalam'], status: 'perbaikan', updatedAt: new Date().toISOString() };
+      for (const r of [r1, r2, r3, r4, r5]) await addData('rooms', r);
+
+      const todayDay = new Date().getDate();
+      const soonDay = Math.min(28, todayDay + 2);
+      const t1 = { id: 'ten_1', roomId: 'room_101', name: 'Rina Wijaya', phone: '081234567801', idNumber: '7371010101990001', checkInDate: '2026-08-01', checkOutDate: null, dueDay: soonDay, deposit: 500000, isActive: true };
+      const t2 = { id: 'ten_2', roomId: 'room_102', name: 'Dimas Pratama', phone: '081234567802', idNumber: '7371010202980002', checkInDate: '2026-09-10', checkOutDate: null, dueDay: 10, deposit: 500000, isActive: true };
+      await addData('tenants', t1);
+      await addData('tenants', t2);
+
+      const currentPeriod = new Date().toISOString().slice(0, 7);
+      await addData('payments', {
+        id: 'pay_1', tenantId: 'ten_2', roomId: 'room_102', period: currentPeriod,
+        amount: 1500000, extraFee: 0, discount: 0, total: 1500000, status: 'lunas',
+        paidDate: new Date().toISOString().slice(0, 10), method: 'Transfer BCA', note: 'Lunas tepat waktu'
+      });
+
+      await addData('expenses', {
+        id: 'exp_1', title: 'Token Listrik Induk & Pompa', category: 'listrik', amount: 450000,
+        date: new Date().toISOString().slice(0, 10), note: 'Pembelian rutin bulanan'
+      });
+
+      await updateData('settings', { key: 'config', value: state.settings });
+    }
+
+    async function loadStateFromDB() {
+      state.rooms = await getAllData('rooms');
+      state.tenants = await getAllData('tenants');
+      state.payments = await getAllData('payments');
+      state.expenses = await getAllData('expenses');
+      const savedConfig = await getData('settings', 'config');
+      if (savedConfig && savedConfig.value) {
+        state.settings = { ...state.settings, ...savedConfig.value };
+      }
+      await initLicense();
+      document.getElementById('sidebar-brand').textContent = state.settings.kostName || 'KostFlow';
+      updateNotificationBadge();
+    }
+
+    /* =====================================================================
+       2B. SISTEM TRIAL 30 HARI & TOKEN AKTIVASI
+       ===================================================================== */
+    const TRIAL_DAYS = 30;
+    const LICENSE_SECRET = 'KOSTFLOW-BNI-0605483220-ADIP-2026';
+    const ADMIN_WA = '6282225526881';
+
+    function generateDeviceId() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let part = '';
+      for (let i = 0; i < 8; i++) part += chars[Math.floor(Math.random() * chars.length)];
+      return `KF-${part.slice(0, 4)}-${part.slice(4)}`;
+    }
+
+    // Menghasilkan token aktivasi deterministik berdasarkan ID Perangkat
+    function computeExpectedToken(deviceId) {
+      const input = `${deviceId}|${LICENSE_SECRET}`;
+      let h1 = 0xdeadbeef ^ input.length;
+      let h2 = 0x41c6ce57 ^ input.length;
+      for (let i = 0; i < input.length; i++) {
+        const ch = input.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      const p1 = (h1 >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(-4);
+      const p2 = (h2 >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(-4);
+      return `ACT-${p1}-${p2}`;
+    }
+
+    async function initLicense() {
+      const saved = await getData('settings', 'license');
+      if (saved && saved.value && saved.value.deviceId) {
+        state.license = saved.value;
+      } else {
+        state.license = {
+          deviceId: generateDeviceId(),
+          firstUsedAt: new Date().toISOString(),
+          isActivated: false,
+          activatedAt: null,
+          token: ''
+        };
+        await updateData('settings', { key: 'license', value: state.license });
+      }
+      checkLicenseStatus();
+    }
+
+    function getTrialDaysLeft() {
+      if (state.license.isActivated) return Infinity;
+      const start = new Date(state.license.firstUsedAt || Date.now()).getTime();
+      const elapsedDays = Math.floor((Date.now() - start) / (1000 * 60 * 60 * 24));
+      return Math.max(0, TRIAL_DAYS - elapsedDays);
+    }
+
+    function getActivationWaUrl() {
+      const msg = `Halo Admin, saya sudah transfer biaya aktivasi KostFlow sebesar Rp 49.000 ke Rek BNI 0605483220 a.n Adip Dwiwibowo.\n\nID Perangkat: ${state.license.deviceId}\n(Bukti transfer saya lampirkan di chat ini). Mohon kirimkan token aktivasinya. Terima kasih!`;
+      return `https://wa.me/${ADMIN_WA}?text=${encodeURIComponent(msg)}`;
+    }
+
+    function checkLicenseStatus() {
+      const overlay = document.getElementById('activation-overlay');
+      const daysLeft = getTrialDaysLeft();
+      if (!state.license.isActivated && daysLeft <= 0) {
+        document.getElementById('lock-device-id').textContent = state.license.deviceId;
+        document.getElementById('lock-wa-btn').href = getActivationWaUrl();
+        overlay.classList.remove('hidden');
+      } else {
+        overlay.classList.add('hidden');
+      }
+    }
+
+    async function submitActivationToken(e) {
+      e.preventDefault();
+      const inputEl = e.target.querySelector('input[name="token"]');
+      const entered = (inputEl.value || '').trim().toUpperCase();
+      const expected = computeExpectedToken(state.license.deviceId);
+      if (entered === expected) {
+        state.license.isActivated = true;
+        state.license.activatedAt = new Date().toISOString();
+        state.license.token = entered;
+        await updateData('settings', { key: 'license', value: state.license });
+        checkLicenseStatus();
+        renderCurrentPage();
+        showToast('Aktivasi berhasil! Aplikasi aktif permanen.', 'success');
+      } else {
+        showToast('Token aktivasi tidak valid untuk ID perangkat ini.', 'error');
+      }
+    }
+
+    /* =====================================================================
+       3. HELPERS (Format, Toast, Confirm, Copy, Notifikasi Jatuh Tempo)
+       ===================================================================== */
+    function formatRp(num) {
+      return 'Rp ' + Number(num || 0).toLocaleString('id-ID');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white shadow-emerald-500/30',
+        error: 'bg-rose-600 text-white shadow-rose-500/30',
+        warning: 'bg-amber-500 text-white shadow-amber-500/30',
+        info: 'bg-slate-900 dark:bg-indigo-600 text-white shadow-slate-500/20'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-sm font-medium flex items-center gap-2.5 animate-modal ${colors[type] || colors.info}`;
+      el.innerHTML = `<span class="flex-1">${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-10px)';
+        el.style.transition = 'all 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 3000);
+    }
+
+    function copyText(text, label = 'Teks') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(`${label} berhasil disalin!`, 'success');
+      } catch (e) {
+        showToast('Gagal menyalin teks', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    let confirmCallback = null;
+    function showConfirm(title, message, onConfirm, btnText = 'Ya, Hapus') {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      document.getElementById('confirm-ok-btn').textContent = btnText;
+      confirmCallback = onConfirm;
+      document.getElementById('confirm-overlay').classList.remove('hidden');
+    }
+    function closeConfirm() {
+      document.getElementById('confirm-overlay').classList.add('hidden');
+      confirmCallback = null;
+    }
+    document.getElementById('confirm-ok-btn').addEventListener('click', async () => {
+      if (confirmCallback) await confirmCallback();
+      closeConfirm();
+    });
+
+    function openModal(title, htmlContent) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = htmlContent;
+      document.getElementById('modal-overlay').classList.remove('hidden');
+    }
+    function closeModal() {
+      document.getElementById('modal-overlay').classList.add('hidden');
+    }
+    function handleOverlayClick(e) {
+      if (e.target.id === 'modal-overlay') closeModal();
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('kostflow_theme', isDark ? 'dark' : 'light');
+    }
+
+    function getDueItems() {
+      if (!state.settings.dueNotifEnabled) return [];
+      const today = new Date();
+      const currentDay = today.getDate();
+      const currentPeriod = today.toISOString().slice(0, 7);
+      const threshold = Number(state.settings.dueDaysBefore ?? 3);
+
+      return state.tenants
+        .filter((t) => t.isActive)
+        .map((t) => {
+          const room = state.rooms.find((r) => r.id === t.roomId);
+          const paid = state.payments.find((p) => p.tenantId === t.id && p.period === currentPeriod && p.status === 'lunas');
+          if (paid) return null;
+          const diff = Number(t.dueDay) - currentDay;
+          if (diff <= threshold) {
+            return { tenant: t, room, diff, period: currentPeriod };
+          }
+          return null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.diff - b.diff);
+    }
+
+    function updateNotificationBadge() {
+      const badge = document.getElementById('notif-badge');
+      const items = getDueItems();
+      if (items.length > 0) badge.classList.remove('hidden');
+      else badge.classList.add('hidden');
+    }
+
+    function buildWhatsAppLink(tenant, room, period, amount) {
+      let phone = (tenant.phone || '').replace(/[^0-9]/g, '');
+      if (phone.startsWith('0')) phone = '62' + phone.slice(1);
+      const rekText = `${state.settings.bankName} ${state.settings.bankAccountNumber} a.n. ${state.settings.bankAccountHolder}`;
+      let msg = state.settings.dueMessageTemplate || '';
+      msg = msg
+        .replace(/{nama}/g, tenant.name)
+        .replace(/{kamar}/g, room ? room.number : '-')
+        .replace(/{periode}/g, period)
+        .replace(/{nominal}/g, formatRp(amount))
+        .replace(/{tgl}/g, tenant.dueDay)
+        .replace(/{rekening}/g, rekText);
+      return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+    }
+
+    function openDueNotificationsModal() {
+      const items = getDueItems();
+      if (!state.settings.dueNotifEnabled) {
+        openModal('Notifikasi Jatuh Tempo', `<p class="text-sm text-slate-500 text-center py-6">Pengingat jatuh tempo sedang dinonaktifkan di menu <b>Pengaturan</b>.</p>`);
+        return;
+      }
+      if (items.length === 0) {
+        openModal('Notifikasi Jatuh Tempo', `
+          <div class="text-center py-8">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center mb-3 animate-float">
+              <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+            </div>
+            <h4 class="font-bold text-slate-800 dark:text-slate-100">Semua Aman!</h4>
+            <p class="text-xs text-slate-500 mt-1">Tidak ada penghuni yang mendekati jatuh tempo (H-${state.settings.dueDaysBefore}).</p>
+          </div>
+        `);
+        return;
+      }
+
+      const listHtml = items.map(({ tenant, room, diff, period }) => {
+        const statusLabel = diff < 0
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300">Telat ${Math.abs(diff)} hari</span>`
+          : diff === 0
+            ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">Hari Ini!</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">H-${diff}</span>`;
+        const waUrl = buildWhatsAppLink(tenant, room, period, room ? room.price : 0);
+        return `
+          <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2 mb-0.5">
+                <span class="font-bold text-sm">${tenant.name}</span>
+                ${statusLabel}
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Kamar ${room ? room.number : '-'} • ${formatRp(room ? room.price : 0)} • Tgl ${tenant.dueDay}</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <a href="${waUrl}" target="_blank" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 animate-btn">WA</a>
+              <button onclick="closeModal(); openPaymentModal('${tenant.id}')" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 animate-btn">Bayar</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      openModal(`Pengingat Jatuh Tempo (${items.length})`, `<div class="space-y-2.5">${listHtml}</div>`);
+    }
+
+    function animateCounter(el, target, isCurrency = false) {
+      if (!el) return;
+      const duration = 500;
+      const start = performance.now();
+      function frame(now) {
+        const progress = Math.min((now - start) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const current = Math.round(target * eased);
+        el.textContent = isCurrency ? formatRp(current) : current;
+        if (progress < 1) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    /* =====================================================================
+       4. NAVIGATION
+       ===================================================================== */
+    const NAV_ITEMS = [
+      { id: 'dashboard', label: 'Dashboard', subtitle: 'Ringkasan operasional kos hari ini', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>' },
+      { id: 'rooms', label: 'Kamar', subtitle: 'Kelola unit kamar & status hunian', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>' },
+      { id: 'tenants', label: 'Penghuni', subtitle: 'Data penghuni aktif & jatuh tempo', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>' },
+      { id: 'payments', label: 'Keuangan', subtitle: 'Pembayaran sewa & pengeluaran kos', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>' },
+      { id: 'settings', label: 'Pengaturan', subtitle: 'Notifikasi, rekening & backup database', icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>' }
+    ];
+
+    function renderNavigation() {
+      const desktopNav = document.getElementById('desktop-nav');
+      const mobileNav = document.getElementById('mobile-nav');
+      desktopNav.innerHTML = NAV_ITEMS.map((item) => {
+        const active = state.page === item.id;
+        return `
+          <button onclick="navigate('${item.id}')" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition-all duration-200 ${active ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/25' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'}">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${item.icon}</svg>
+            <span>${item.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      mobileNav.innerHTML = NAV_ITEMS.map((item) => {
+        const active = state.page === item.id;
+        return `
+          <button onclick="navigate('${item.id}')" class="flex flex-col items-center justify-center py-1.5 rounded-2xl transition-all ${active ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50/80 dark:bg-indigo-950/60' : 'text-slate-500 dark:text-slate-400'}">
+            <svg class="w-5 h-5 mb-0.5 transition-transform ${active ? 'scale-110' : ''}" fill="none" stroke="currentColor" stroke-width="${active ? '2.4' : '1.8'}" viewBox="0 0 24 24">${item.icon}</svg>
+            <span class="text-[10px] font-semibold">${item.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function navigate(pageId) {
+      state.page = pageId;
+      const meta = NAV_ITEMS.find((i) => i.id === pageId);
+      document.getElementById('page-title').textContent = meta ? meta.label : 'KostFlow';
+      document.getElementById('page-subtitle').textContent = meta ? meta.subtitle : '';
+      renderNavigation();
+      renderCurrentPage();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function renderCurrentPage() {
+      updateNotificationBadge();
+      if (state.page === 'dashboard') renderDashboard();
+      else if (state.page === 'rooms') renderRooms();
+      else if (state.page === 'tenants') renderTenants();
+      else if (state.page === 'payments') renderPayments();
+      else if (state.page === 'settings') renderSettings();
+    }
+
+    /* =====================================================================
+       5. PAGE: DASHBOARD
+       ===================================================================== */
+    function renderDashboard() {
+      const totalRooms = state.rooms.length;
+      const occupied = state.rooms.filter((r) => r.status === 'terisi').length;
+      const empty = state.rooms.filter((r) => r.status === 'kosong').length;
+      const occupancyPct = totalRooms ? Math.round((occupied / totalRooms) * 100) : 0;
+
+      const currentPeriod = new Date().toISOString().slice(0, 7);
+      const monthIncome = state.payments.filter((p) => p.period === currentPeriod && p.status === 'lunas').reduce((s, p) => s + Number(p.total || 0), 0);
+      const monthExpense = state.expenses.filter((e) => (e.date || '').startsWith(currentPeriod)).reduce((s, e) => s + Number(e.amount || 0), 0);
+      const dueItems = getDueItems();
+
+      const content = document.getElementById('app-content');
+      content.innerHTML = `
+        <div class="space-y-5 animate-page">
+          ${dueItems.length > 0 ? `
+            <div onclick="openDueNotificationsModal()" class="cursor-pointer animate-card rounded-2xl p-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-amber-500/20 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+                <div>
+                  <p class="font-bold text-sm">${dueItems.length} Penghuni Mendekati / Lewat Jatuh Tempo</p>
+                  <p class="text-xs text-white/90">Ketuk untuk kirim pengingat WhatsApp atau catat pembayaran</p>
+                </div>
+              </div>
+              <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </div>
+          ` : ''}
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="animate-stagger-1 animate-card rounded-3xl p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Okupansi Kamar</p>
+              <div class="flex items-baseline gap-2 mt-2">
+                <span id="kpi-occ" class="text-2xl sm:text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">0</span>
+                <span class="text-xs font-semibold text-slate-400">/ ${totalRooms} (${occupancyPct}%)</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 mt-3 overflow-hidden">
+                <div class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-700" style="width:${occupancyPct}%"></div>
+              </div>
+            </div>
+
+            <div class="animate-stagger-2 animate-card rounded-3xl p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Kamar Kosong</p>
+              <p id="kpi-empty" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-2">0</p>
+              <p class="text-[11px] text-slate-400 mt-2">Siap disewakan</p>
+            </div>
+
+            <div class="animate-stagger-3 animate-card rounded-3xl p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Pemasukan (${currentPeriod})</p>
+              <p id="kpi-income" class="text-lg sm:text-2xl font-extrabold text-slate-900 dark:text-white mt-2 truncate">Rp 0</p>
+              <p class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-2">+ Pembayaran lunas</p>
+            </div>
+
+            <div class="animate-stagger-4 animate-card rounded-3xl p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm">
+              <p class="text-xs font-medium text-slate-500 dark:text-slate-400">Laba Bersih</p>
+              <p id="kpi-profit" class="text-lg sm:text-2xl font-extrabold text-violet-600 dark:text-violet-400 mt-2 truncate">Rp 0</p>
+              <p class="text-[11px] text-slate-400 mt-2">Beban: ${formatRp(monthExpense)}</p>
+            </div>
+          </div>
+
+          <!-- Quick Actions & Bank Card -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm">
+              <h3 class="font-bold text-sm mb-3.5">Aksi Cepat</h3>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <button onclick="openRoomModal()" class="animate-btn p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex flex-col items-center gap-1.5 hover:bg-indigo-100">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                  <span class="text-xs font-semibold">Tambah Kamar</span>
+                </button>
+                <button onclick="openTenantModal()" class="animate-btn p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex flex-col items-center gap-1.5 hover:bg-emerald-100">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                  <span class="text-xs font-semibold">Penghuni Baru</span>
+                </button>
+                <button onclick="openPaymentModal()" class="animate-btn p-3.5 rounded-2xl bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 flex flex-col items-center gap-1.5 hover:bg-violet-100">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                  <span class="text-xs font-semibold">Catat Bayar</span>
+                </button>
+                <button onclick="openExpenseModal()" class="animate-btn p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 flex flex-col items-center gap-1.5 hover:bg-rose-100">
+                  <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4"/></svg>
+                  <span class="text-xs font-semibold">Pengeluaran</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Rekening Pemilik Kos Card -->
+            <div class="rounded-3xl p-5 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white shadow-xl relative overflow-hidden">
+              <div class="absolute -right-8 -top-8 w-28 h-28 rounded-full bg-indigo-500/20 blur-xl"></div>
+              <div class="flex items-center justify-between mb-4">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-300">Rekening Pemilik</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-white/10 text-xs font-bold">${state.settings.bankName || '-'}</span>
+              </div>
+              <p class="font-mono text-lg font-bold tracking-wider">${state.settings.bankAccountNumber || 'Belum diatur'}</p>
+              <p class="text-xs text-slate-300 mt-1">a.n. ${state.settings.bankAccountHolder || '-'}</p>
+              <div class="flex items-center gap-2 mt-4">
+                <button onclick="copyText('${state.settings.bankName} ${state.settings.bankAccountNumber} a.n. ${state.settings.bankAccountHolder}', 'Info rekening')" class="flex-1 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold animate-btn">Salin Rekening</button>
+                <button onclick="navigate('settings')" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold animate-btn">Ubah</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Room Visual Status Strip -->
+          <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-bold text-sm">Peta Status Kamar</h3>
+              <button onclick="navigate('rooms')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Lihat Semua →</button>
+            </div>
+            <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-2.5">
+              ${state.rooms.map((r) => {
+                const st = {
+                  kosong: 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300',
+                  terisi: 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300',
+                  booking: 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300',
+                  perbaikan: 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                }[r.status] || '';
+                return `
+                  <button onclick="openRoomModal('${r.id}')" class="animate-card p-3 rounded-2xl border ${st} text-center">
+                    <div class="font-extrabold text-base">${r.number}</div>
+                    <div class="text-[10px] font-semibold capitalize mt-0.5">${r.status}</div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+
+      animateCounter(document.getElementById('kpi-occ'), occupied);
+      animateCounter(document.getElementById('kpi-empty'), empty);
+      animateCounter(document.getElementById('kpi-income'), monthIncome, true);
+      animateCounter(document.getElementById('kpi-profit'), monthIncome - monthExpense, true);
+    }
+
+    /* =====================================================================
+       6. PAGE: ROOMS
+       ===================================================================== */
+    function renderRooms() {
+      const q = (state.filters.roomSearch || '').toLowerCase();
+      const filtered = state.rooms.filter((r) => {
+        const matchStatus = state.filters.roomStatus === 'all' || r.status === state.filters.roomStatus;
+        const matchSearch = r.number.toLowerCase().includes(q) || (r.type || '').toLowerCase().includes(q);
+        return matchStatus && matchSearch;
+      });
+
+      const content = document.getElementById('app-content');
+      content.innerHTML = `
+        <div class="space-y-4 animate-page">
+          <div class="flex flex-col sm:flex-row gap-2.5 sm:items-center sm:justify-between">
+            <div class="flex gap-2 flex-1">
+              <input type="text" placeholder="Cari nomor/tipe kamar..." value="${state.filters.roomSearch}" oninput="state.filters.roomSearch=this.value; renderRooms()" class="flex-1 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <select onchange="state.filters.roomStatus=this.value; renderRooms()" class="px-3.5 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="all" ${state.filters.roomStatus==='all'?'selected':''}>Semua</option>
+                <option value="kosong" ${state.filters.roomStatus==='kosong'?'selected':''}>Kosong</option>
+                <option value="terisi" ${state.filters.roomStatus==='terisi'?'selected':''}>Terisi</option>
+                <option value="booking" ${state.filters.roomStatus==='booking'?'selected':''}>Booking</option>
+                <option value="perbaikan" ${state.filters.roomStatus==='perbaikan'?'selected':''}>Perbaikan</option>
+              </select>
+            </div>
+            <button onclick="openRoomModal()" class="animate-btn px-4 py-2.5 rounded-2xl bg-indigo-600 text-white text-sm font-semibold shadow-lg shadow-indigo-500/25 hover:bg-indigo-700">+ Tambah Kamar</button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            ${filtered.length === 0 ? `<div class="col-span-full text-center py-12 text-slate-400 text-sm">Tidak ada kamar yang cocok.</div>` : filtered.map((r) => {
+              const badge = {
+                kosong: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+                terisi: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300',
+                booking: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+                perbaikan: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+              }[r.status];
+              return `
+                <div class="animate-card rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+                  <div>
+                    <div class="flex items-start justify-between">
+                      <div>
+                        <h4 class="font-extrabold text-lg">Kamar ${r.number}</h4>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Lantai ${r.floor} • ${r.type}</p>
+                      </div>
+                      <span class="px-2.5 py-1 rounded-full text-[11px] font-bold capitalize ${badge}">${r.status}</span>
+                    </div>
+                    <p class="text-xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-3">${formatRp(r.price)}<span class="text-xs font-normal text-slate-400">/bln</span></p>
+                    <div class="flex flex-wrap gap-1.5 mt-3">
+                      ${(r.facilities || []).map((f) => `<span class="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300">${f}</span>`).join('')}
+                    </div>
+                  </div>
+                  <div class="flex gap-2 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button onclick="openRoomModal('${r.id}')" class="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 animate-btn">Edit</button>
+                    <button onclick="deleteRoom('${r.id}')" class="px-3.5 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-100 animate-btn">Hapus</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function openRoomModal(roomId = null) {
+      const r = roomId ? state.rooms.find((x) => x.id === roomId) : null;
+      openModal(r ? `Edit Kamar ${r.number}` : 'Tambah Kamar Baru', `
+        <form onsubmit="saveRoom(event, '${r ? r.id : ''}')" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">No. Kamar *</label>
+              <input name="number" required value="${r ? r.number : ''}" placeholder="104" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Lantai</label>
+              <input name="floor" type="number" min="1" value="${r ? r.floor : 1}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tipe Kamar</label>
+            <input name="type" value="${r ? r.type : 'AC + KM Dalam'}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Harga / Bulan *</label>
+              <input name="price" type="number" min="0" required value="${r ? r.price : 1500000}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Status</label>
+              <select name="status" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+                <option value="kosong" ${r?.status==='kosong'?'selected':''}>Kosong</option>
+                <option value="terisi" ${r?.status==='terisi'?'selected':''}>Terisi</option>
+                <option value="booking" ${r?.status==='booking'?'selected':''}>Booking</option>
+                <option value="perbaikan" ${r?.status==='perbaikan'?'selected':''}>Perbaikan</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Fasilitas (pisahkan dengan koma)</label>
+            <input name="facilities" value="${r ? (r.facilities || []).join(', ') : 'AC, WiFi, KM Dalam'}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 hover:bg-indigo-700 animate-btn">Simpan Kamar</button>
+        </form>
+      `);
+    }
+
+    async function saveRoom(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const room = {
+        id: id || generateId('room'),
+        number: fd.get('number').trim(),
+        floor: Number(fd.get('floor')) || 1,
+        type: fd.get('type').trim() || 'Standar',
+        price: Number(fd.get('price')) || 0,
+        status: fd.get('status'),
+        facilities: fd.get('facilities').split(',').map((s) => s.trim()).filter(Boolean),
+        updatedAt: new Date().toISOString()
+      };
+      try {
+        await updateData('rooms', room);
+        await loadStateFromDB();
+        closeModal();
+        renderCurrentPage();
+        showToast(id ? 'Data kamar diperbarui' : 'Kamar baru ditambahkan', 'success');
+      } catch (err) {
+        showToast('Gagal menyimpan: nomor kamar mungkin sudah ada', 'error');
+      }
+    }
+
+    function deleteRoom(id) {
+      showConfirm('Hapus Kamar', 'Data kamar ini akan dihapus permanen dari perangkat.', async () => {
+        await deleteData('rooms', id);
+        await loadStateFromDB();
+        renderCurrentPage();
+        showToast('Kamar dihapus', 'success');
+      });
+    }
+
+    /* =====================================================================
+       7. PAGE: TENANTS
+       ===================================================================== */
+    function renderTenants() {
+      const q = (state.filters.tenantSearch || '').toLowerCase();
+      const filtered = state.tenants.filter((t) => t.name.toLowerCase().includes(q) || (t.phone || '').includes(q));
+      const content = document.getElementById('app-content');
+      content.innerHTML = `
+        <div class="space-y-4 animate-page">
+          <div class="flex flex-col sm:flex-row gap-2.5 sm:items-center sm:justify-between">
+            <input type="text" placeholder="Cari nama atau No. HP penghuni..." value="${state.filters.tenantSearch}" oninput="state.filters.tenantSearch=this.value; renderTenants()" class="flex-1 px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button onclick="openTenantModal()" class="animate-btn px-4 py-2.5 rounded-2xl bg-indigo-600 text-white text-sm font-semibold shadow-lg shadow-indigo-500/25 hover:bg-indigo-700">+ Tambah Penghuni</button>
+          </div>
+          <div class="space-y-3">
+            ${filtered.length === 0 ? `<div class="text-center py-12 text-slate-400 text-sm">Belum ada data penghuni.</div>` : filtered.map((t) => {
+              const room = state.rooms.find((r) => r.id === t.roomId);
+              const waUrl = buildWhatsAppLink(t, room, new Date().toISOString().slice(0, 7), room ? room.price : 0);
+              return `
+                <div class="animate-card rounded-3xl p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white font-bold flex items-center justify-center shrink-0">${t.name.charAt(0).toUpperCase()}</div>
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <h4 class="font-bold text-sm sm:text-base">${t.name}</h4>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.isActive ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-200 text-slate-600'}">${t.isActive ? 'Aktif' : 'Keluar'}</span>
+                      </div>
+                      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Kamar <b>${room ? room.number : '-'}</b> • Jatuh tempo tgl <b>${t.dueDay}</b> • ${t.phone}</p>
+                      ${t.emergencyPhone ? `<p class="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">Darurat: <b>${t.emergencyName || 'Kerabat'}</b> (${t.emergencyPhone})</p>` : ''}
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    ${t.ktpPhoto ? `<button onclick="previewKtpPhoto('${t.id}')" class="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 text-xs font-semibold hover:bg-indigo-100 animate-btn">Lihat KTP</button>` : ''}
+                    <a href="${waUrl}" target="_blank" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 animate-btn">Tagih WA</a>
+                    <button onclick="openTenantModal('${t.id}')" class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 animate-btn">Edit</button>
+                    <button onclick="deleteTenant('${t.id}')" class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-100 animate-btn">Hapus</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    let pendingKtpPhoto = '';
+
+    function openTenantModal(tenantId = null) {
+      const t = tenantId ? state.tenants.find((x) => x.id === tenantId) : null;
+      pendingKtpPhoto = t ? (t.ktpPhoto || '') : '';
+      const roomOpts = state.rooms.map((r) => `<option value="${r.id}" ${t?.roomId===r.id?'selected':''}>Kamar ${r.number} (${r.status}) - ${formatRp(r.price)}</option>`).join('');
+      openModal(t ? `Edit Penghuni` : 'Tambah Penghuni Baru', `
+        <form onsubmit="saveTenant(event, '${t ? t.id : ''}')" class="space-y-3.5">
+          <div>
+            <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Pilih Kamar *</label>
+            <select name="roomId" required class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">${roomOpts}</select>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Lengkap *</label>
+            <input name="name" required value="${t ? t.name : ''}" placeholder="Nama penghuni" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">No. WhatsApp *</label>
+              <input name="phone" required value="${t ? t.phone : ''}" placeholder="0812..." class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Tgl Jatuh Tempo (1-31)</label>
+              <input name="dueDay" type="number" min="1" max="31" required value="${t ? t.dueDay : new Date().getDate()}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama/Hubungan Kerabat</label>
+              <input name="emergencyName" value="${t ? (t.emergencyName || '') : ''}" placeholder="Contoh: Ibu / Kakak" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">No. Darurat Kerabat</label>
+              <input name="emergencyPhone" value="${t ? (t.emergencyPhone || '') : ''}" placeholder="0812..." class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="text-xs font-semibold text-slate-600 dark:text-slate-300">Upload Foto KTP (Offline)</label>
+            <input id="ktp-file-input" type="file" accept="image/*" onchange="handleKtpUpload(event)" class="mt-1 block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 dark:file:bg-indigo-950 dark:file:text-indigo-300 hover:file:bg-indigo-100 cursor-pointer" />
+            <div id="ktp-preview-wrap" class="${pendingKtpPhoto ? '' : 'hidden'} mt-2.5 relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+              <img id="ktp-preview-img" src="${pendingKtpPhoto}" alt="Pratinjau KTP" class="w-full max-h-44 object-contain" />
+              <button type="button" onclick="clearKtpPhoto()" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold shadow-md hover:bg-rose-700">Hapus</button>
+            </div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 hover:bg-indigo-700 animate-btn">Simpan Penghuni</button>
+        </form>
+      `);
+    }
+
+    function handleKtpUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        showToast('Ukuran foto KTP maksimal 2MB', 'warning');
+        e.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingKtpPhoto = reader.result;
+        const wrap = document.getElementById('ktp-preview-wrap');
+        const img = document.getElementById('ktp-preview-img');
+        if (img) img.src = pendingKtpPhoto;
+        if (wrap) wrap.classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearKtpPhoto() {
+      pendingKtpPhoto = '';
+      const input = document.getElementById('ktp-file-input');
+      const wrap = document.getElementById('ktp-preview-wrap');
+      if (input) input.value = '';
+      if (wrap) wrap.classList.add('hidden');
+    }
+
+    function previewKtpPhoto(tenantId) {
+      const t = state.tenants.find((x) => x.id === tenantId);
+      if (!t || !t.ktpPhoto) return;
+      openModal(`Foto KTP — ${t.name}`, `
+        <div class="space-y-3">
+          <div class="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+            <img src="${t.ktpPhoto}" alt="KTP ${t.name}" class="w-full max-h-[60vh] object-contain" />
+          </div>
+          ${t.emergencyPhone ? `<p class="text-xs text-center text-slate-500">Kontak Darurat: <b>${t.emergencyName || 'Kerabat'}</b> • ${t.emergencyPhone}</p>` : ''}
+        </div>
+      `);
+    }
+
+    async function saveTenant(e, id) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const roomId = fd.get('roomId');
+      const existing = id ? state.tenants.find((x) => x.id === id) : null;
+      const tenant = {
+        id: id || generateId('ten'),
+        roomId,
+        name: fd.get('name').trim(),
+        phone: fd.get('phone').trim(),
+        dueDay: Number(fd.get('dueDay')) || 1,
+        emergencyName: (fd.get('emergencyName') || '').trim(),
+        emergencyPhone: (fd.get('emergencyPhone') || '').trim(),
+        ktpPhoto: pendingKtpPhoto,
+        checkInDate: existing ? existing.checkInDate : new Date().toISOString().slice(0, 10),
+        isActive: existing ? existing.isActive : true
+      };
+      await updateData('tenants', tenant);
+      const room = state.rooms.find((r) => r.id === roomId);
+      if (room && room.status !== 'terisi') {
+        room.status = 'terisi';
+        await updateData('rooms', room);
+      }
+      await loadStateFromDB();
+      closeModal();
+      renderCurrentPage();
+      showToast('Data penghuni disimpan', 'success');
+    }
+
+    function deleteTenant(id) {
+      showConfirm('Hapus Penghuni', 'Data penghuni ini akan dihapus permanen.', async () => {
+        await deleteData('tenants', id);
+        await loadStateFromDB();
+        renderCurrentPage();
+        showToast('Penghuni dihapus', 'success');
+      });
+    }
+
+    /* =====================================================================
+       8. PAGE: PAYMENTS & EXPENSES
+       ===================================================================== */
+    function renderPayments() {
+      const period = state.filters.paymentPeriod;
+      const pays = state.payments.filter((p) => p.period === period);
+      const exps = state.expenses.filter((e) => (e.date || '').startsWith(period));
+      const totalIn = pays.filter((p) => p.status === 'lunas').reduce((s, p) => s + Number(p.total || 0), 0);
+      const totalOut = exps.reduce((s, e) => s + Number(e.amount || 0), 0);
+
+      const content = document.getElementById('app-content');
+      content.innerHTML = `
+        <div class="space-y-4 animate-page">
+          <div class="flex flex-wrap gap-2.5 items-center justify-between">
+            <input type="month" value="${period}" onchange="state.filters.paymentPeriod=this.value; renderPayments()" class="px-4 py-2.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-semibold" />
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openFinancialReportPrint('${period}')" class="animate-btn px-4 py-2.5 rounded-2xl bg-slate-800 dark:bg-slate-700 text-white text-sm font-semibold shadow-lg shadow-slate-500/20">Cetak / PDF Laporan</button>
+              <button onclick="openPaymentModal()" class="animate-btn px-4 py-2.5 rounded-2xl bg-indigo-600 text-white text-sm font-semibold shadow-lg shadow-indigo-500/25">+ Pembayaran</button>
+              <button onclick="openExpenseModal()" class="animate-btn px-4 py-2.5 rounded-2xl bg-rose-600 text-white text-sm font-semibold shadow-lg shadow-rose-500/25">+ Pengeluaran</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="rounded-2xl p-4 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">Pemasukan</p>
+              <p class="font-extrabold text-sm sm:text-lg text-emerald-600 mt-1">${formatRp(totalIn)}</p>
+            </div>
+            <div class="rounded-2xl p-4 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">Pengeluaran</p>
+              <p class="font-extrabold text-sm sm:text-lg text-rose-600 mt-1">${formatRp(totalOut)}</p>
+            </div>
+            <div class="rounded-2xl p-4 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <p class="text-[11px] text-slate-500">Saldo Bersih</p>
+              <p class="font-extrabold text-sm sm:text-lg text-indigo-600 mt-1">${formatRp(totalIn - totalOut)}</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <h3 class="font-bold text-sm mb-3">Riwayat Pembayaran Sewa</h3>
+              <div class="space-y-2.5">
+                ${pays.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">Belum ada pembayaran periode ini.</p>` : pays.map((p) => {
+                  const t = state.tenants.find((x) => x.id === p.tenantId);
+                  const r = state.rooms.find((x) => x.id === p.roomId);
+                  return `
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
+                      <div>
+                        <p class="font-bold text-sm">${t ? t.name : 'Penghuni'} • Km ${r ? r.number : '-'}</p>
+                        <p class="text-[11px] text-slate-500">${p.method || 'Transfer'} • ${p.paidDate || '-'}</p>
+                      </div>
+                      <div class="text-right">
+                        <p class="font-extrabold text-sm text-emerald-600">${formatRp(p.total)}</p>
+                        <div class="flex items-center justify-end gap-2 mt-1">
+                          <button onclick="openReceiptModal('${p.id}')" class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Struk / PDF</button>
+                          <button onclick="deletePayment('${p.id}')" class="text-[10px] text-rose-500 hover:underline">Hapus</button>
+                        </div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <h3 class="font-bold text-sm mb-3">Pengeluaran Operasional</h3>
+              <div class="space-y-2.5">
+                ${exps.length === 0 ? `<p class="text-xs text-slate-400 text-center py-6">Belum ada pengeluaran periode ini.</p>` : exps.map((e) => `
+                  <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between">
+                    <div>
+                      <p class="font-bold text-sm">${e.title}</p>
+                      <p class="text-[11px] text-slate-500 capitalize">${e.category} • ${e.date}</p>
+                    </div>
+                    <div class="text-right">
+                      <p class="font-extrabold text-sm text-rose-600">-${formatRp(e.amount)}</p>
+                      <button onclick="deleteExpense('${e.id}')" class="text-[10px] text-slate-400 hover:text-rose-500">Hapus</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openPaymentModal(defaultTenantId = '') {
+      const opts = state.tenants.filter((t) => t.isActive).map((t) => {
+        const r = state.rooms.find((x) => x.id === t.roomId);
+        return `<option value="${t.id}" ${defaultTenantId===t.id?'selected':''}>${t.name} (Km ${r ? r.number : '-'} - ${formatRp(r ? r.price : 0)})</option>`;
+      }).join('');
+      openModal('Catat Pembayaran Sewa', `
+        <form onsubmit="savePayment(event)" class="space-y-3.5">
+          <div>
+            <label class="text-xs font-semibold">Penghuni *</label>
+            <select name="tenantId" required class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">${opts}</select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold">Periode *</label>
+              <input name="period" type="month" required value="${state.filters.paymentPeriod}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+            <div>
+              <label class="text-xs font-semibold">Metode Bayar</label>
+              <input name="method" value="Transfer ${state.settings.bankName || 'Bank'}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-indigo-600 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 animate-btn">Simpan Lunas</button>
+        </form>
+      `);
+    }
+
+    async function savePayment(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const t = state.tenants.find((x) => x.id === fd.get('tenantId'));
+      const r = t ? state.rooms.find((x) => x.id === t.roomId) : null;
+      await addData('payments', {
+        id: generateId('pay'),
+        tenantId: t.id,
+        roomId: r ? r.id : '',
+        period: fd.get('period'),
+        amount: r ? r.price : 0,
+        total: r ? r.price : 0,
+        status: 'lunas',
+        paidDate: new Date().toISOString().slice(0, 10),
+        method: fd.get('method').trim() || 'Transfer'
+      });
+      await loadStateFromDB();
+      closeModal();
+      renderCurrentPage();
+      showToast('Pembayaran berhasil dicatat!', 'success');
+    }
+
+    function deletePayment(id) {
+      showConfirm('Hapus Pembayaran', 'Catatan pembayaran ini akan dihapus.', async () => {
+        await deleteData('payments', id);
+        await loadStateFromDB();
+        renderCurrentPage();
+        showToast('Pembayaran dihapus', 'success');
+      });
+    }
+
+    function executePrintHtml(htmlContent) {
+      // Metode utama: buka jendela cetak baru (lebih stabil untuk Print & Save as PDF)
+      const printWin = window.open('', '_blank', 'width=850,height=650');
+      if (printWin) {
+        printWin.document.open();
+        printWin.document.write(`<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cetak — KostFlow</title>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #ffffff;
+      color: #0f172a;
+    }
+    @media print {
+      body { padding: 0; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="no-print" style="text-align:center;margin-bottom:16px;">
+    <button onclick="window.print()" style="padding:10px 20px;border:none;border-radius:10px;background:#4f46e5;color:#fff;font-weight:700;cursor:pointer;font-size:13px;">Print / Simpan sebagai PDF</button>
+    <button onclick="window.close()" style="padding:10px 16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#334155;font-weight:600;cursor:pointer;font-size:13px;margin-left:8px;">Tutup</button>
+  </div>
+  ${htmlContent}
+  <script>
+    window.addEventListener('load', () => {
+      setTimeout(() => { window.print(); }, 250);
+    });
+  <\/script>
+</body>
+</html>`);
+        printWin.document.close();
+        return;
+      }
+
+      // Fallback jika popup diblokir browser
+      const printArea = document.getElementById('print-area');
+      printArea.innerHTML = htmlContent;
+      printArea.classList.remove('hidden');
+      setTimeout(() => {
+        window.print();
+        setTimeout(() => {
+          printArea.classList.add('hidden');
+          printArea.innerHTML = '';
+        }, 500);
+      }, 150);
+    }
+
+    function buildReceiptHtml(payment, tenant, room) {
+      const s = state.settings;
+      const receiptNo = payment.id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(-8);
+      return `
+        <div style="max-width:420px;margin:0 auto;font-family:'Inter',sans-serif;color:#0f172a;border:1px solid #cbd5e1;border-radius:16px;padding:24px;background:#fff;">
+          <div style="text-align:center;border-bottom:2px dashed #cbd5e1;padding-bottom:14px;margin-bottom:14px;">
+            <h2 style="margin:0;font-size:20px;font-weight:800;color:#312e81;">${s.kostName || 'KostFlow'}</h2>
+            <p style="margin:4px 0 0;font-size:11px;color:#475569;">${s.kostAddress || ''}</p>
+            <p style="margin:2px 0 0;font-size:11px;color:#475569;">WA: ${s.ownerPhone || '-'}</p>
+            <div style="margin-top:10px;display:inline-block;padding:4px 12px;border-radius:999px;background:#dcfce7;color:#166534;font-size:11px;font-weight:700;">BUKTI PEMBAYARAN • LUNAS</div>
+          </div>
+          <div style="font-size:12px;line-height:1.9;">
+            <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">No. Struk</span><b>#${receiptNo}</b></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Tanggal Bayar</span><b>${payment.paidDate || '-'}</b></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Nama Penghuni</span><b>${tenant ? tenant.name : '-'}</b></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Nomor Kamar</span><b>Kamar ${room ? room.number : '-'}</b></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Periode Sewa</span><b>${payment.period}</b></div>
+            <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;">Metode</span><b>${payment.method || 'Transfer'}</b></div>
+          </div>
+          <div style="margin-top:14px;padding:12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:12px;font-weight:600;color:#475569;">Total Dibayar</span>
+            <span style="font-size:18px;font-weight:800;color:#059669;">${formatRp(payment.total)}</span>
+          </div>
+          <p style="text-align:center;font-size:10px;color:#64748b;margin:16px 0 0;border-top:1px dashed #cbd5e1;padding-top:12px;">
+            Terima kasih telah melakukan pembayaran tepat waktu.<br/>Dicetak melalui KostFlow pada ${new Date().toLocaleDateString('id-ID')}
+          </p>
+        </div>
+      `;
+    }
+
+    function openReceiptModal(paymentId) {
+      const p = state.payments.find((x) => x.id === paymentId);
+      if (!p) return;
+      const t = state.tenants.find((x) => x.id === p.tenantId);
+      const r = state.rooms.find((x) => x.id === p.roomId);
+      const receiptHtml = buildReceiptHtml(p, t, r);
+      const waReceiptUrl = buildReceiptWhatsAppUrl(p, t, r);
+      openModal('Struk Pembayaran', `
+        <div class="space-y-4">
+          <div class="rounded-2xl overflow-hidden">${receiptHtml}</div>
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <a href="${waReceiptUrl}" target="_blank" class="flex-1 py-3 rounded-2xl bg-emerald-600 text-white text-sm font-bold text-center shadow-lg shadow-emerald-500/25 hover:bg-emerald-700 animate-btn">Kirim ke WA</a>
+            <button onclick="printReceipt('${p.id}')" class="flex-1 py-3 rounded-2xl bg-indigo-600 text-white text-sm font-bold shadow-lg shadow-indigo-500/25 hover:bg-indigo-700 animate-btn">Print / Simpan PDF</button>
+            <button onclick="closeModal()" class="px-4 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold animate-btn">Tutup</button>
+          </div>
+          <p class="text-[11px] text-center text-slate-400">Pada jendela cetak, pilih tujuan <b>"Simpan sebagai PDF"</b> untuk mengunduh file PDF.</p>
+        </div>
+      `);
+    }
+
+    function buildReceiptWhatsAppUrl(payment, tenant, room) {
+      const s = state.settings;
+      const receiptNo = payment.id.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(-8);
+      let phone = (tenant && tenant.phone ? tenant.phone : '').replace(/[^0-9]/g, '');
+      if (phone.startsWith('0')) phone = '62' + phone.slice(1);
+      const msg = [
+        `*BUKTI PEMBAYARAN — ${s.kostName || 'KostFlow'}*`,
+        `Status: *LUNAS*`,
+        `----------------------------`,
+        `No. Struk: #${receiptNo}`,
+        `Tanggal Bayar: ${payment.paidDate || '-'}`,
+        `Nama Penghuni: ${tenant ? tenant.name : '-'}`,
+        `Nomor Kamar: Kamar ${room ? room.number : '-'}`,
+        `Periode Sewa: ${payment.period}`,
+        `Metode: ${payment.method || 'Transfer'}`,
+        `Total Dibayar: *${formatRp(payment.total)}*`,
+        `----------------------------`,
+        `Terima kasih telah melakukan pembayaran tepat waktu.`
+      ].join('\n');
+      return phone
+        ? `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`
+        : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    }
+
+    function printReceipt(paymentId) {
+      const p = state.payments.find((x) => x.id === paymentId);
+      if (!p) return;
+      const t = state.tenants.find((x) => x.id === p.tenantId);
+      const r = state.rooms.find((x) => x.id === p.roomId);
+      executePrintHtml(buildReceiptHtml(p, t, r));
+    }
+
+    function openFinancialReportPrint(period) {
+      const s = state.settings;
+      const pays = state.payments.filter((p) => p.period === period && p.status === 'lunas');
+      const exps = state.expenses.filter((e) => (e.date || '').startsWith(period));
+      const totalIn = pays.reduce((sum, p) => sum + Number(p.total || 0), 0);
+      const totalOut = exps.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+      const net = totalIn - totalOut;
+
+      const payRows = pays.length
+        ? pays.map((p) => {
+            const t = state.tenants.find((x) => x.id === p.tenantId);
+            const r = state.rooms.find((x) => x.id === p.roomId);
+            return `<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;">${p.paidDate || '-'}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;">${t ? t.name : '-'} (Km ${r ? r.number : '-'})</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;">${p.method || '-'}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#059669;">${formatRp(p.total)}</td></tr>`;
+          }).join('')
+        : `<tr><td colspan="4" style="padding:10px;text-align:center;color:#94a3b8;">Tidak ada pemasukan periode ini</td></tr>`;
+
+      const expRows = exps.length
+        ? exps.map((e) => `<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;">${e.date || '-'}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;">${e.title}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;text-transform:capitalize;">${e.category || '-'}</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#e11d48;">-${formatRp(e.amount)}</td></tr>`).join('')
+        : `<tr><td colspan="4" style="padding:10px;text-align:center;color:#94a3b8;">Tidak ada pengeluaran periode ini</td></tr>`;
+
+      const reportHtml = `
+        <div style="font-family:'Inter',sans-serif;color:#0f172a;max-width:800px;margin:0 auto;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:16px;">
+            <div>
+              <h1 style="margin:0;font-size:22px;font-weight:800;">Laporan Keuangan — ${s.kostName || 'KostFlow'}</h1>
+              <p style="margin:4px 0 0;font-size:12px;color:#475569;">${s.kostAddress || ''} • WA: ${s.ownerPhone || '-'}</p>
+            </div>
+            <div style="text-align:right;font-size:12px;">
+              <div><b>Periode:</b> ${period}</div>
+              <div style="color:#64748b;">Dicetak: ${new Date().toLocaleDateString('id-ID')}</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;">
+            <div style="padding:12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;">
+              <div style="font-size:11px;color:#64748b;">Total Pemasukan</div>
+              <div style="font-size:16px;font-weight:800;color:#059669;margin-top:4px;">${formatRp(totalIn)}</div>
+            </div>
+            <div style="padding:12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;">
+              <div style="font-size:11px;color:#64748b;">Total Pengeluaran</div>
+              <div style="font-size:16px;font-weight:800;color:#e11d48;margin-top:4px;">${formatRp(totalOut)}</div>
+            </div>
+            <div style="padding:12px;border:1px solid #e2e8f0;border-radius:10px;background:#eef2ff;">
+              <div style="font-size:11px;color:#4338ca;">Saldo Bersih</div>
+              <div style="font-size:16px;font-weight:800;color:#312e81;margin-top:4px;">${formatRp(net)}</div>
+            </div>
+          </div>
+
+          <h3 style="font-size:14px;font-weight:700;margin:16px 0 8px;">Rincian Pemasukan Sewa</h3>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:20px;">
+            <thead><tr style="background:#f1f5f9;text-align:left;"><th style="padding:8px;">Tanggal</th><th style="padding:8px;">Penghuni / Kamar</th><th style="padding:8px;">Metode</th><th style="padding:8px;text-align:right;">Nominal</th></tr></thead>
+            <tbody>${payRows}</tbody>
+          </table>
+
+          <h3 style="font-size:14px;font-weight:700;margin:16px 0 8px;">Rincian Pengeluaran Operasional</h3>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;">
+            <thead><tr style="background:#f1f5f9;text-align:left;"><th style="padding:8px;">Tanggal</th><th style="padding:8px;">Keterangan</th><th style="padding:8px;">Kategori</th><th style="padding:8px;text-align:right;">Nominal</th></tr></thead>
+            <tbody>${expRows}</tbody>
+          </table>
+        </div>
+      `;
+
+      executePrintHtml(reportHtml);
+    }
+
+    function openExpenseModal() {
+      openModal('Catat Pengeluaran', `
+        <form onsubmit="saveExpense(event)" class="space-y-3.5">
+          <div>
+            <label class="text-xs font-semibold">Judul Pengeluaran *</label>
+            <input name="title" required placeholder="Contoh: Token Listrik" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-semibold">Kategori</label>
+              <select name="category" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm">
+                <option value="listrik">Listrik</option>
+                <option value="air">Air</option>
+                <option value="perbaikan">Perbaikan</option>
+                <option value="lainnya">Lainnya</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs font-semibold">Nominal *</label>
+              <input name="amount" type="number" min="1" required placeholder="200000" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-2xl bg-rose-600 text-white font-semibold text-sm shadow-lg shadow-rose-500/25 animate-btn">Simpan Pengeluaran</button>
+        </form>
+      `);
+    }
+
+    async function saveExpense(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      await addData('expenses', {
+        id: generateId('exp'),
+        title: fd.get('title').trim(),
+        category: fd.get('category'),
+        amount: Number(fd.get('amount')) || 0,
+        date: new Date().toISOString().slice(0, 10)
+      });
+      await loadStateFromDB();
+      closeModal();
+      renderCurrentPage();
+      showToast('Pengeluaran dicatat', 'success');
+    }
+
+    function deleteExpense(id) {
+      showConfirm('Hapus Pengeluaran', 'Catatan pengeluaran ini akan dihapus.', async () => {
+        await deleteData('expenses', id);
+        await loadStateFromDB();
+        renderCurrentPage();
+        showToast('Pengeluaran dihapus', 'success');
+      });
+    }
+
+    /* =====================================================================
+       9. PAGE: SETTINGS (NOTIFIKASI JATUH TEMPO + REKENING + BACKUP)
+       ===================================================================== */
+    function renderSettings() {
+      const s = state.settings;
+      const content = document.getElementById('app-content');
+      content.innerHTML = `
+        <div class="space-y-5 animate-page max-w-3xl">
+          <!-- Identitas Kos & Rekening Pemilik -->
+          <form onsubmit="saveAllSettings(event)" class="space-y-5">
+            <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm space-y-3.5">
+              <h3 class="font-bold text-base flex items-center gap-2">
+                <span class="w-2 h-5 rounded-full bg-indigo-600"></span> Identitas Kos
+              </h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="text-xs font-semibold text-slate-500">Nama Kos</label>
+                  <input name="kostName" value="${s.kostName || ''}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-slate-500">No. HP Pemilik</label>
+                  <input name="ownerPhone" value="${s.ownerPhone || ''}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-500">Alamat Kos</label>
+                <input name="kostAddress" value="${s.kostAddress || ''}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+              </div>
+            </div>
+
+            <!-- Pengaturan Rekening Pemilik Kos -->
+            <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm space-y-3.5">
+              <h3 class="font-bold text-base flex items-center gap-2">
+                <span class="w-2 h-5 rounded-full bg-emerald-500"></span> Rekening Pemilik Kos
+              </h3>
+              <p class="text-xs text-slate-500">Data ini otomatis tampil di Dashboard dan disertakan dalam pesan tagihan WhatsApp.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="text-xs font-semibold text-slate-500">Nama Bank</label>
+                  <input name="bankName" value="${s.bankName || ''}" placeholder="BCA / Mandiri / BRI" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-slate-500">Nomor Rekening</label>
+                  <input name="bankAccountNumber" value="${s.bankAccountNumber || ''}" placeholder="7890123456" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono" />
+                </div>
+                <div>
+                  <label class="text-xs font-semibold text-slate-500">Atas Nama</label>
+                  <input name="bankAccountHolder" value="${s.bankAccountHolder || ''}" placeholder="Nama Pemilik" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-500">E-Wallet / QRIS Info (Opsional)</label>
+                <input name="ewalletInfo" value="${s.ewalletInfo || ''}" placeholder="DANA / GoPay / OVO..." class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+              </div>
+            </div>
+
+            <!-- Pengaturan Notifikasi Jatuh Tempo -->
+            <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm space-y-3.5">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-base flex items-center gap-2">
+                  <span class="w-2 h-5 rounded-full bg-amber-500"></span> Notifikasi Jatuh Tempo
+                </h3>
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" name="dueNotifEnabled" ${s.dueNotifEnabled ? 'checked' : ''} class="w-4 h-4 accent-indigo-600 rounded" />
+                  <span class="text-xs font-semibold">Aktif</span>
+                </label>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="text-xs font-semibold text-slate-500">Ingatkan Mulai (H-berapa)</label>
+                  <input name="dueDaysBefore" type="number" min="0" max="14" value="${s.dueDaysBefore ?? 3}" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm" />
+                </div>
+                <div class="flex items-end">
+                  <button type="button" onclick="requestBrowserNotification()" class="w-full py-2.5 px-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-xs font-semibold hover:bg-amber-100 animate-btn">
+                    Aktifkan Notifikasi Browser
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label class="text-xs font-semibold text-slate-500">Template Pesan Tagihan WhatsApp</label>
+                <textarea name="dueMessageTemplate" rows="3" class="mt-1 w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs leading-relaxed">${s.dueMessageTemplate || ''}</textarea>
+                <p class="text-[11px] text-slate-400 mt-1">Variabel: {nama}, {kamar}, {periode}, {nominal}, {tgl}, {rekening}</p>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 hover:bg-indigo-700 animate-btn">Simpan Semua Pengaturan</button>
+          </form>
+
+          <!-- Backup & Restore Database -->
+          <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm space-y-3">
+            <h3 class="font-bold text-base">Backup & Restore Database Lokal</h3>
+            <p class="text-xs text-slate-500">Seluruh data tersimpan langsung di IndexedDB HP/Browser Anda. Lakukan backup rutin ke file JSON.</p>
+            <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button onclick="exportDatabase()" class="flex-1 py-3 rounded-2xl bg-emerald-600 text-white text-sm font-semibold shadow-lg shadow-emerald-500/20 hover:bg-emerald-700 animate-btn">Download Backup (.json)</button>
+              <button onclick="document.getElementById('restore-file-input').click()" class="flex-1 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 animate-btn">Restore dari File JSON</button>
+            </div>
+          </div>
+
+          <!-- Status Lisensi & Aktivasi -->
+          <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base">Status Lisensi &amp; Aktivasi</h3>
+              ${state.license.isActivated
+                ? `<span class="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-bold">Aktif Permanen</span>`
+                : `<span class="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 text-xs font-bold">Trial: ${getTrialDaysLeft()} hari lagi</span>`
+              }
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 flex items-center justify-between gap-2">
+              <div>
+                <p class="text-[11px] text-slate-500">ID Perangkat</p>
+                <p class="font-mono font-bold text-sm text-indigo-600 dark:text-indigo-400">${state.license.deviceId}</p>
+              </div>
+              <button onclick="copyText('${state.license.deviceId}', 'ID Perangkat')" class="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 text-xs font-semibold animate-btn">Salin ID</button>
+            </div>
+            ${!state.license.isActivated ? `
+              <div class="text-xs text-slate-500 space-y-1">
+                <p>Setelah 30 hari, biaya aktivasi <b>Rp 49.000</b> ke <b>BNI 0605483220 a.n Adip Dwiwibowo</b>.</p>
+                <p>Konfirmasi bukti transfer &amp; ID Perangkat ke WA <b>082225526881</b>.</p>
+              </div>
+              <a href="${getActivationWaUrl()}" target="_blank" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center animate-btn">Konfirmasi Aktivasi via WhatsApp</a>
+              <form onsubmit="submitActivationToken(event)" class="flex gap-2 pt-1">
+                <input name="token" type="text" required placeholder="Masukkan token aktivasi..." class="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono uppercase" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold animate-btn">Aktifkan</button>
+              </form>
+            ` : `
+              <p class="text-xs text-emerald-600 dark:text-emerald-400">Terima kasih! Perangkat ini telah aktif permanen sejak ${new Date(state.license.activatedAt).toLocaleDateString('id-ID')}.</p>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    async function saveAllSettings(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      state.settings = {
+        ...state.settings,
+        kostName: fd.get('kostName').trim() || 'KostFlow',
+        ownerPhone: fd.get('ownerPhone').trim(),
+        kostAddress: fd.get('kostAddress').trim(),
+        bankName: fd.get('bankName').trim(),
+        bankAccountNumber: fd.get('bankAccountNumber').trim(),
+        bankAccountHolder: fd.get('bankAccountHolder').trim(),
+        ewalletInfo: fd.get('ewalletInfo').trim(),
+        dueNotifEnabled: fd.get('dueNotifEnabled') === 'on',
+        dueDaysBefore: Number(fd.get('dueDaysBefore')) || 3,
+        dueMessageTemplate: fd.get('dueMessageTemplate').trim()
+      };
+      await updateData('settings', { key: 'config', value: state.settings });
+      document.getElementById('sidebar-brand').textContent = state.settings.kostName;
+      updateNotificationBadge();
+      showToast('Semua pengaturan berhasil disimpan!', 'success');
+    }
+
+    function requestBrowserNotification() {
+      if (!('Notification' in window)) {
+        showToast('Browser tidak mendukung notifikasi sistem.', 'warning');
+        return;
+      }
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') {
+          showToast('Notifikasi browser diaktifkan!', 'success');
+          new Notification('KostFlow', { body: 'Pengingat jatuh tempo kos siap dikirim.' });
+        } else {
+          showToast('Izin notifikasi ditolak.', 'warning');
+        }
+      });
+    }
+
+    function handleRestoreFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const json = JSON.parse(reader.result);
+          await importDatabase(json);
+        } catch (err) {
+          showToast(err.message || 'File backup tidak valid', 'error');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    }
+
+    /* =====================================================================
+       10. PWA INSTALL PROMPT & BOOTSTRAP
+       ===================================================================== */
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      const btn = document.getElementById('btn-install-sidebar');
+      if (btn) {
+        btn.classList.remove('hidden');
+        btn.onclick = async () => {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+          btn.classList.add('hidden');
+        };
+      }
+    });
+
+    window.addEventListener('load', async () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./service-worker.js').catch((err) => {
+          console.warn('Service Worker gagal didaftarkan:', err);
+        });
+      }
+      if (localStorage.getItem('kostflow_theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+      try {
+        await initDB();
+        await seedInitialDataIfEmpty();
+        await loadStateFromDB();
+        renderNavigation();
+        renderCurrentPage();
+      } catch (err) {
+        showToast('Gagal memuat database lokal: ' + err.message, 'error');
+      }
+    });
+  </script>
+</body>
+</html>

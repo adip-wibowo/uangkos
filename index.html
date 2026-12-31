@@ -258,6 +258,24 @@
   <!-- Area Khusus Cetak / Save PDF -->
   <div id="print-area" class="hidden"></div>
 
+  <!-- Layar Kunci PIN / Password Lokal (Opsional, diatur pengguna) -->
+  <div id="pin-lock-overlay" class="hidden fixed inset-0 z-[190] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-modal space-y-4">
+      <div class="text-center">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30 mb-3">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <h2 class="text-lg font-extrabold">Aplikasi Terkunci</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Masukkan PIN / password lokal Anda untuk membuka KostFlow.</p>
+      </div>
+      <form onsubmit="submitPinUnlock(event)" class="space-y-3">
+        <input id="pin-unlock-input" name="pin" type="password" autocomplete="current-password" required placeholder="Masukkan PIN / Password" class="w-full px-4 py-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-center text-base font-semibold tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <p id="pin-unlock-error" class="hidden text-xs text-center font-semibold text-rose-500">PIN / password salah. Silakan coba lagi.</p>
+        <button type="submit" class="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 animate-btn">Buka Aplikasi</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Layar Kunci Aktivasi (Muncul otomatis setelah 30 hari trial habis) -->
   <div id="activation-overlay" class="hidden fixed inset-0 z-[200] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
     <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-modal space-y-4 my-auto">
@@ -471,7 +489,10 @@
         bankName: 'BCA',
         bankAccountNumber: '7890123456',
         bankAccountHolder: 'Budi Santoso',
-        ewalletInfo: 'GoPay / DANA / OVO: 0812-3456-7890 (a.n. Budi Santoso)'
+        ewalletInfo: 'GoPay / DANA / OVO: 0812-3456-7890 (a.n. Budi Santoso)',
+        // Kunci PIN / Password Lokal (Opsional, disimpan sebagai hash SHA-256)
+        pinEnabled: false,
+        pinHash: ''
       },
       license: {
         deviceId: '',
@@ -624,6 +645,80 @@
       } else {
         showToast('Token aktivasi tidak valid untuk ID perangkat ini.', 'error');
       }
+    }
+
+    /* =====================================================================
+       2C. KUNCI PIN / PASSWORD LOKAL (OPSIONAL, SHA-256)
+       ===================================================================== */
+    async function hashPin(text) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(`KOSTFLOW-PIN:${text}`);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function showPinLockScreen() {
+      if (state.settings.pinEnabled && state.settings.pinHash) {
+        const overlay = document.getElementById('pin-lock-overlay');
+        if (overlay) {
+          overlay.classList.remove('hidden');
+          const input = document.getElementById('pin-unlock-input');
+          const err = document.getElementById('pin-unlock-error');
+          if (err) err.classList.add('hidden');
+          if (input) {
+            input.value = '';
+            setTimeout(() => input.focus(), 150);
+          }
+        }
+      }
+    }
+
+    async function submitPinUnlock(e) {
+      e.preventDefault();
+      const input = document.getElementById('pin-unlock-input');
+      const err = document.getElementById('pin-unlock-error');
+      const entered = (input.value || '').trim();
+      const enteredHash = await hashPin(entered);
+      if (enteredHash === state.settings.pinHash) {
+        document.getElementById('pin-lock-overlay').classList.add('hidden');
+        err.classList.add('hidden');
+        showToast('Aplikasi berhasil dibuka', 'success');
+      } else {
+        err.classList.remove('hidden');
+        input.value = '';
+        input.focus();
+      }
+    }
+
+    async function savePinSettings(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const newPin = (fd.get('newPin') || '').trim();
+      const confirmPin = (fd.get('confirmPin') || '').trim();
+      if (newPin.length < 4) {
+        showToast('PIN / password minimal 4 karakter', 'warning');
+        return;
+      }
+      if (newPin !== confirmPin) {
+        showToast('Konfirmasi PIN / password tidak cocok', 'error');
+        return;
+      }
+      state.settings.pinHash = await hashPin(newPin);
+      state.settings.pinEnabled = true;
+      await updateData('settings', { key: 'config', value: state.settings });
+      renderSettings();
+      showToast('Kunci PIN / password lokal diaktifkan!', 'success');
+    }
+
+    async function disablePinLock() {
+      showConfirm('Nonaktifkan Kunci PIN', 'Aplikasi akan bisa dibuka langsung tanpa password.', async () => {
+        state.settings.pinEnabled = false;
+        state.settings.pinHash = '';
+        await updateData('settings', { key: 'config', value: state.settings });
+        renderSettings();
+        showToast('Kunci PIN / password dinonaktifkan', 'info');
+      }, 'Ya, Nonaktifkan');
     }
 
     /* =====================================================================
@@ -1800,6 +1895,31 @@
             </div>
           </div>
 
+          <!-- Kunci PIN / Password Lokal (Opsional) -->
+          <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base">Kunci PIN / Password Lokal</h3>
+              ${s.pinEnabled
+                ? `<span class="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 text-xs font-bold">Aktif</span>`
+                : `<span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-bold">Nonaktif</span>`
+              }
+            </div>
+            <p class="text-xs text-slate-500">Opsional. Lindungi akses aplikasi dan foto KTP di HP ini dengan password lokal (disimpan terenkripsi hash SHA-256).</p>
+            <form onsubmit="savePinSettings(event)" class="space-y-2.5 pt-1">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input name="newPin" type="password" required minlength="4" placeholder="${s.pinEnabled ? 'PIN / Password baru' : 'Buat PIN / Password (min. 4)'}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input name="confirmPin" type="password" required minlength="4" placeholder="Ulangi PIN / Password" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 animate-btn">${s.pinEnabled ? 'Ganti Password' : 'Aktifkan Kunci'}</button>
+                ${s.pinEnabled ? `
+                  <button type="button" onclick="showPinLockScreen()" class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 animate-btn">Kunci Sekarang</button>
+                  <button type="button" onclick="disablePinLock()" class="px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-100 animate-btn">Nonaktifkan</button>
+                ` : ''}
+              </div>
+            </form>
+          </div>
+
           <!-- Status Lisensi & Aktivasi -->
           <div class="rounded-3xl p-5 bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 shadow-sm space-y-3">
             <div class="flex items-center justify-between">
@@ -1921,6 +2041,7 @@
         await loadStateFromDB();
         renderNavigation();
         renderCurrentPage();
+        showPinLockScreen();
       } catch (err) {
         showToast('Gagal memuat database lokal: ' + err.message, 'error');
       }

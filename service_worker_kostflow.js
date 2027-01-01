@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kostflow-static-v1';
+const CACHE_NAME = 'kostflow-static-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -27,8 +27,8 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch: network-first untuk navigasi HTML, cache-first untuk aset statis
-// IndexedDB tidak disentuh oleh Cache Storage
+// Fetch: network-first untuk navigasi HTML (dengan fallback cache yang aman),
+// dan network-fallback untuk aset statis. IndexedDB tidak disentuh.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -37,17 +37,20 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
-          return response;
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+            return response;
+          }
+          return caches.match('./index.html', { ignoreSearch: true }).then((cached) => cached || response);
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.match(request, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(request)
         .then((response) => {
@@ -57,7 +60,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('./index.html'));
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }));
     })
   );
 });

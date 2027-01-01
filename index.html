@@ -1280,7 +1280,17 @@
     function openTenantModal(tenantId = null) {
       const t = tenantId ? state.tenants.find((x) => x.id === tenantId) : null;
       pendingKtpPhoto = t ? (t.ktpPhoto || '') : '';
-      const roomOpts = state.rooms.map((r) => `<option value="${r.id}" ${t?.roomId===r.id?'selected':''}>Kamar ${r.number} (${r.status}) - ${formatRp(r.price)}</option>`).join('');
+      const occupiedRoomIds = new Set(
+        state.tenants.filter((x) => x.isActive && (!t || x.id !== t.id)).map((x) => x.roomId)
+      );
+      const roomOpts = state.rooms.map((r) => {
+        const isCurrentRoom = t && t.roomId === r.id;
+        const isOccupied = !isCurrentRoom && (r.status === 'terisi' || occupiedRoomIds.has(r.id));
+        const label = isOccupied
+          ? `Kamar ${r.number} (Sudah Terisi) - ${formatRp(r.price)}`
+          : `Kamar ${r.number} (${r.status}) - ${formatRp(r.price)}`;
+        return `<option value="${r.id}" ${isCurrentRoom ? 'selected' : ''} ${isOccupied ? 'disabled' : ''}>${label}</option>`;
+      }).join('');
       openModal(t ? `Edit Penghuni` : 'Tambah Penghuni Baru', `
         <form onsubmit="saveTenant(event, '${t ? t.id : ''}')" class="space-y-3.5">
           <div>
@@ -1369,6 +1379,12 @@
       const fd = new FormData(e.target);
       const roomId = fd.get('roomId');
       const existing = id ? state.tenants.find((x) => x.id === id) : null;
+      const room = state.rooms.find((r) => r.id === roomId);
+      const isOccupiedByOther = state.tenants.some((x) => x.isActive && x.roomId === roomId && x.id !== id);
+      if (isOccupiedByOther || (room && room.status === 'terisi' && (!existing || existing.roomId !== roomId))) {
+        showToast('Kamar tersebut sudah terisi penghuni lain!', 'warning');
+        return;
+      }
       const tenant = {
         id: id || generateId('ten'),
         roomId,
@@ -1382,7 +1398,13 @@
         isActive: existing ? existing.isActive : true
       };
       await updateData('tenants', tenant);
-      const room = state.rooms.find((r) => r.id === roomId);
+      if (existing && existing.roomId && existing.roomId !== roomId) {
+        const oldRoom = state.rooms.find((r) => r.id === existing.roomId);
+        if (oldRoom) {
+          oldRoom.status = 'kosong';
+          await updateData('rooms', oldRoom);
+        }
+      }
       if (room && room.status !== 'terisi') {
         room.status = 'terisi';
         await updateData('rooms', room);
